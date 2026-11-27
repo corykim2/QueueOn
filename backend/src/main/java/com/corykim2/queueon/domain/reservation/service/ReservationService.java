@@ -1,11 +1,13 @@
 package com.corykim2.queueon.domain.reservation.service;
 
 import com.corykim2.queueon.domain.reservation.dto.ConfirmResult;
+import com.corykim2.queueon.domain.reservation.dto.HoldResult;
 import com.corykim2.queueon.domain.reservation.dto.SeatLayoutResponse;
 import com.corykim2.queueon.domain.reservation.entity.Reservation;
 import com.corykim2.queueon.domain.reservation.repository.ReservationRepository;
 import com.corykim2.queueon.domain.schedule.entity.Schedule;
 import com.corykim2.queueon.domain.schedule.repository.ScheduleRepository;
+import com.corykim2.queueon.domain.show.entity.Show;
 import com.corykim2.queueon.domain.user.repository.UserRepository;
 import com.corykim2.queueon.global.util.RedisKeys;
 import lombok.RequiredArgsConstructor;
@@ -60,29 +62,40 @@ public class ReservationService {
 
     //RESV-02
     @Transactional(readOnly = true)
-    public boolean holdSeat(Long userId, Long scheduleId, int seatNumber) {
-        // 1) 회차 존재 확인
-        Schedule schedule = scheduleRepository.findById(scheduleId)
+    public HoldResult holdSeat(Long userId, Long scheduleId, int seatNumber) {
+        // 1) 회차 + 공연 조회 (공연의 좌석 수, 1인 한도가 필요)
+        Schedule schedule = scheduleRepository.findWithShowById(scheduleId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회차"));
+        Show show = schedule.getShow();
 
         // 2) 좌석 번호 유효성 (1 ~ seatCount 범위인지)
-        int seatCount = schedule.getShow().getSeatCount();
-        if (seatNumber < 1 || seatNumber > seatCount) {
+        if (seatNumber < 1 || seatNumber > show.getSeatCount()) {
             throw new IllegalArgumentException("잘못된 좌석 번호");
         }
 
-        // 3) 선점 + blocked 추가를 Lua로 원자적 실행
+        // 3) 한도 검사 + 선점 + blocked + 인덱스 추가를 Lua로 원자적 실행
         Long result = redisTemplate.execute(
                 holdSeatScript,
-                List.of(RedisKeys.hold(scheduleId, seatNumber), RedisKeys.blocked(scheduleId)),
-                String.valueOf(userId),
-                String.valueOf(seatNumber),
-                String.valueOf(HOLD_TTL_SECONDS)
+                List.of(
+                        RedisKeys.hold(scheduleId, seatNumber),        // KEYS[1]
+                        RedisKeys.blocked(scheduleId),                 // KEYS[2]
+                        RedisKeys.userSeats(show.getId(), userId)      // KEYS[3]
+                ),
+                String.valueOf(userId),                                // ARGV[1]
+                String.valueOf(seatNumber),                            // ARGV[2]
+                String.valueOf(HOLD_TTL_SECONDS),                      // ARGV[3]
+                String.valueOf(show.getMaxPerUser()),                  // ARGV[4]
+                RedisKeys.userSeatMember(scheduleId, seatNumber)       // ARGV[5]
         );
 
-        // 4) 1 = 선점 성공, 0 = 이미 선점됨
-        return Long.valueOf(1).equals(result);
-
+        // 4) Lua 반환값 → 결과 (1 성공 / 0 이미 선점 / -1 한도 초과)
+        if (Long.valueOf(1).equals(result)) {
+            return HoldResult.HELD;
+        }
+        if (Long.valueOf(-1).equals(result)) {
+            return HoldResult.LIMIT_EXCEEDED;
+        }
+        return HoldResult.SEAT_UNAVAILABLE;
     }
 
     //RESV-03

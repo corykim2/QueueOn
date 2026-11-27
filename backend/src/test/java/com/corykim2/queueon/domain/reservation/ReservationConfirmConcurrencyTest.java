@@ -2,7 +2,9 @@ package com.corykim2.queueon.domain.reservation;
 
 import com.corykim2.queueon.domain.reservation.repository.ReservationRepository;
 import com.corykim2.queueon.domain.reservation.dto.ConfirmResult;
+import com.corykim2.queueon.domain.reservation.dto.HoldResult;
 import com.corykim2.queueon.domain.reservation.service.ReservationService;
+import com.corykim2.queueon.domain.schedule.repository.ScheduleRepository;
 import com.corykim2.queueon.global.util.RedisKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +23,7 @@ public class ReservationConfirmConcurrencyTest {
     @Autowired ReservationService reservationService;
     @Autowired ReservationRepository reservationRepository;
     @Autowired StringRedisTemplate redisTemplate;
+    @Autowired ScheduleRepository scheduleRepository;   // 회차 → 공연 id 찾기용
 
     @Test
     void 같은_유저_동시_확정_중복_저장_0건() throws InterruptedException {
@@ -33,11 +36,13 @@ public class ReservationConfirmConcurrencyTest {
         // 이전 실행 흔적 정리 (Redis + MySQL)
         redisTemplate.delete(RedisKeys.hold(scheduleId, seatNumber));
         redisTemplate.delete(RedisKeys.blocked(scheduleId));
+        Long showId = scheduleRepository.findWithShowById(scheduleId).orElseThrow().getShow().getId();
+        redisTemplate.delete(RedisKeys.userSeats(showId, userId));   // 유저 인덱스도 초기화
         reservationRepository.findByScheduleIdAndSeatNumber(scheduleId, seatNumber)
                 .ifPresent(reservationRepository::delete);
 
         // 먼저 선점해두기
-        assertThat(reservationService.holdSeat(userId, scheduleId, seatNumber)).isTrue();
+        assertThat(reservationService.holdSeat(userId, scheduleId, seatNumber)).isEqualTo(HoldResult.HELD);
 
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
         CountDownLatch startLatch = new CountDownLatch(1);

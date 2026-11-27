@@ -1,6 +1,8 @@
 package com.corykim2.queueon.domain.reservation;
 
+import com.corykim2.queueon.domain.reservation.dto.HoldResult;
 import com.corykim2.queueon.domain.reservation.service.ReservationService;
+import com.corykim2.queueon.domain.schedule.repository.ScheduleRepository;
 import com.corykim2.queueon.global.util.RedisKeys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,16 +25,25 @@ public class ReservationConcurrencyTest {
     @Autowired
     StringRedisTemplate redisTemplate;
 
+    @Autowired
+    ScheduleRepository scheduleRepository;   // 회차 → 공연 id 찾기용
+
     @Test
     void 같은_좌석_동시_선점_중복_0건() throws InterruptedException {
 
         // ── 준비 ──
         int threadCount = 100;                    // 100명이 동시에
-        Long scheduleId = 1L;                     // 회차 1
+        Long scheduleId = 1L;                     // 회차 1 (DB에 없으면 실제 회차 id로)
         int seatNumber = 3;                       // 좌석 3번 (모두 같은 좌석!)
 
         redisTemplate.delete(RedisKeys.hold(scheduleId, seatNumber));   // hold:1:3 삭제
         redisTemplate.delete(RedisKeys.blocked(scheduleId));            // blocked:1 삭제
+
+        // 유저별 인덱스(userSeats) 삭제 — 안 지우면 이전 실행 흔적이 한도에 잡힘
+        Long showId = scheduleRepository.findWithShowById(scheduleId).orElseThrow().getShow().getId();
+        for (long u = 0; u < threadCount; u++) {
+            redisTemplate.delete(RedisKeys.userSeats(showId, u));
+        }
 
         ExecutorService executor = Executors.newFixedThreadPool(threadCount); // 스레드 100개
         CountDownLatch startLatch = new CountDownLatch(1);        // 출발 신호탄
@@ -48,8 +59,8 @@ public class ReservationConcurrencyTest {
                 try {
                     startLatch.await();   // 출발 신호까지 대기
 
-                    boolean success = reservationService.holdSeat(userId, scheduleId, seatNumber);
-                    if (success) {
+                    HoldResult result = reservationService.holdSeat(userId, scheduleId, seatNumber);
+                    if (result == HoldResult.HELD) {
                         successCount.incrementAndGet();
                     } else {
                         failCount.incrementAndGet();
