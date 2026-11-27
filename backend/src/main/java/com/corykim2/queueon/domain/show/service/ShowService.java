@@ -29,6 +29,7 @@ public class ShowService {
                 .name(request.getName())
                 .seatCount(request.getSeatCount())
                 .bookingOpenAt(request.getBookingOpenAt())
+                .maxPerUser(request.getMaxPerUser())
                 .isBookable(false)                    // 생성 시 예매불가(기본)
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
@@ -58,7 +59,7 @@ public class ShowService {
                 .orElseThrow(() -> new IllegalArgumentException("공연을 찾을 수 없습니다"));
 
         // 2. 값 변경
-        show.update(request.getName(), request.getSeatCount(), request.getBookingOpenAt());
+        show.update(request.getName(), request.getSeatCount(), request.getBookingOpenAt(), request.getMaxPerUser());
 
         // 3. id 반환
         return show.getId();

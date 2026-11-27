@@ -6,17 +6,20 @@ Content-Type: application/json
   "name": "새로운 공연",
   "seatCount": 100,
   "bookingOpenAt": "2026-09-25T20:00:00",
+  "maxPerUser": 4,
   "schedules": ["2026-10-01T19:00:00", "2026-10-02T19:30:00"]
 }
 
 ### 공연 수정 (ADMIN-02)
+# maxPerUser 빼먹으면 0으로 덮어써짐 (전체 교체 방식이라)
 PUT http://localhost:8080/api/admin/shows/1
 Content-Type: application/json
 
 {
   "name": "수정된 공연 이름",
   "seatCount": 120,
-  "bookingOpenAt": "2026-09-26T20:00:00"
+  "bookingOpenAt": "2026-09-26T20:00:00",
+  "maxPerUser": 4
 }
 
 ### 공연 삭제 (ADMIN-03)

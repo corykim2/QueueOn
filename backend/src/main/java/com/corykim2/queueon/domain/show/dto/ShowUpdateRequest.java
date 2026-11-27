@@ -9,4 +9,5 @@ public class ShowUpdateRequest {
     private String name;
     private int seatCount;
     private LocalDateTime bookingOpenAt;
+    private int maxPerUser;           // 1인 최대 구매 수
 }

@@ -34,12 +34,16 @@ public class Show {
     @Column(nullable = false)
     private LocalDateTime bookingOpenAt;     // 예매 오픈 시간
 
+    @Column(nullable = false)
+    private int maxPerUser;                  // 1인 최대 구매(선점+확정) 수
+
     @Builder.Default
     @Column(nullable = false)
-    private boolean isBookable = true;       // 예매 가능 플래그 (기본 false)
+    private boolean isBookable = true;       // 예매 가능 플래그 (기본 true, 관리자가 긴급상황에 false로 변경)
 
+    @Builder.Default
     @Column(nullable = false)
-    private boolean isDeleted = false;    // 삭제 표시 (기본 false)
+    private boolean isDeleted = false;       // 삭제 표시 (기본 false)
 
     @Column(nullable = false)
     private LocalDateTime createdAt;         // 생성일
@@ -47,13 +51,15 @@ public class Show {
     @Column(nullable = false)
     private LocalDateTime updatedAt;         // 수정일
 
+    @Builder.Default
     @OneToMany(mappedBy = "show")
-    private List<Schedule> schedules = new ArrayList<>();
+    private List<Schedule> schedules = new ArrayList<>();   // 빌더로 만들어도 빈 리스트 (null 방지)
 
-    public void update(String name, int seatCount, LocalDateTime bookingOpenAt) {
+    public void update(String name, int seatCount, LocalDateTime bookingOpenAt, int maxPerUser) {
         this.name = name;
         this.seatCount = seatCount;
         this.bookingOpenAt = bookingOpenAt;
+        this.maxPerUser = maxPerUser;
         this.updatedAt = LocalDateTime.now();   // 수정일 갱신
     }
 

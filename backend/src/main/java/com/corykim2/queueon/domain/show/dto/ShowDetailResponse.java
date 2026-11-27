@@ -16,6 +16,7 @@ public class ShowDetailResponse {
     private String name;
     private int seatCount;
     private LocalDateTime bookingOpenAt;
+    private int maxPerUser;                     // 1인 최대 구매 수
     private boolean bookable;
     private List<ScheduleResponse> schedules;   // 회차 포함
 
@@ -25,6 +26,7 @@ public class ShowDetailResponse {
                 .name(show.getName())
                 .seatCount(show.getSeatCount())
                 .bookingOpenAt(show.getBookingOpenAt())
+                .maxPerUser(show.getMaxPerUser())
                 .bookable(show.isBookable())
                 .schedules(show.getSchedules().stream()
                         .map(ScheduleResponse::from)
